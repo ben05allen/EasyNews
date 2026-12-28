@@ -50,7 +50,18 @@ class NewsTest {
         listOf("href", "bad", "onclick", "Control", "Outside").forEach { assertFalse(body.contains(it)) }
         val doc = articleDocument(story, body, false, false)
         assertTrue(doc.contains("山で &lt;春&gt; &amp; 花"))
-        assertTrue(doc.contains("display:none"))
+    }
+
+    @Test fun togglingFuriganaKeepsRubySpaceInTheSameDocument() {
+        val body = "<p><ruby>雪<rt>ゆき</rt></ruby></p>"
+        val visible = articleDocument(story, body, true, false)
+        val hidden = articleDocument(story, body, false, false)
+        assertEquals(visible, hidden.replace("class=\"hide-readings\"", "class=\"\""))
+        assertTrue(hidden.contains(".hide-readings rt { visibility: hidden }"))
+        assertTrue(hidden.contains(body))
+        assertTrue(hidden.contains("default-src 'none'"))
+        assertTrue(furiganaScript(false).endsWith("('hide-readings', true)"))
+        assertTrue(furiganaScript(true).endsWith("('hide-readings', false)"))
     }
 
     @Test fun cacheRoundTrip() {

@@ -52,7 +52,7 @@ Tapping an uncached article downloads its HTML with OkHttp. The app parses the a
 
 For a server already running on port 8080 on your computer, connect your phone with USB debugging enabled, run `adb reverse tcp:8080 tcp:8080` and enter `http://127.0.0.1:8080`. HTTP is limited to localhost. Use an HTTPS endpoint for a remote server.
 
-Both sources feed a local reader. It uses a WebView with network access and JavaScript disabled to typeset Japanese ruby text. Only the optional NHK ONE setup screen loads a live site inside the app.
+Both sources feed a local reader. Its WebView blocks network access and scripts in article content. The app uses JavaScript to show or hide furigana in place, keeping line breaks and scroll position stable. Only the optional NHK ONE setup screen loads a live site inside the app.
 
 ## Build and install
 

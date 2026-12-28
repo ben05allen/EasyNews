@@ -167,7 +167,7 @@ fun articleDocument(story: Story, body: String, readings: Boolean, dark: Boolean
     val ink = if (dark) "#f9f4e9" else "#172e3c"
     val accent = if (dark) "#ff997e" else "#b74126"
     return """
-        <!doctype html><html lang="ja"><head>
+        <!doctype html><html lang="ja" class="${if (readings) "" else "hide-readings"}"><head>
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
         <style>
@@ -175,7 +175,8 @@ fun articleDocument(story: Story, body: String, readings: Boolean, dark: Boolean
             header { font-size: 0.69em; color: $accent; font-weight: bold }
             h1 { font-size: 1.26em; line-height: 1.55; margin: .55em 0 1em }
             p { margin: 0 0 1em }
-            rt { color: $accent; font-size: .52em; ${if (readings) "" else "display:none"} }
+            rt { color: $accent; font-size: .52em }
+            .hide-readings rt { visibility: hidden }
             rp { display:none }
         </style></head><body>
         <header>NHK やさしいことばニュース · ${story.entry.date}</header>
@@ -185,11 +186,16 @@ fun articleDocument(story: Story, body: String, readings: Boolean, dark: Boolean
     """.trimIndent()
 }
 
+internal fun furiganaScript(readings: Boolean) =
+    "document.documentElement.classList.toggle('hide-readings', ${!readings})"
+
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun ArticleText(story: Story, body: String, size: Int, readings: Boolean, modifier: Modifier) {
     val dark = isSystemInDarkTheme()
     val surface = MaterialTheme.colorScheme.surface.toArgb()
-    val html = remember(story, body, readings, dark) { articleDocument(story, body, readings, dark) }
+    // Seed the initial visibility once. Later toggles keep the document and line breaks intact.
+    val html = remember(story, body, dark) { articleDocument(story, body, readings, dark) }
     var position by rememberSaveable(story.url) { mutableIntStateOf(0) }
     var restoring by remember { mutableStateOf(false) }
     AndroidView(
@@ -199,6 +205,8 @@ private fun ArticleText(story: Story, body: String, size: Int, readings: Boolean
                 settings.blockNetworkLoads = true
                 settings.allowContentAccess = false
                 settings.allowFileAccess = false
+                // Only the app sets the CSS class. The document's CSP blocks article scripts.
+                settings.javaScriptEnabled = true
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String) {
                         view.scrollTo(0, position)
@@ -210,11 +218,13 @@ private fun ArticleText(story: Story, body: String, size: Int, readings: Boolean
         },
         update = { view ->
             view.setBackgroundColor(surface)
-            view.settings.textZoom = size * 5
+            if (view.settings.textZoom != size * 5) view.settings.textZoom = size * 5
             if (view.tag != html) {
                 view.tag = html
                 restoring = true
                 view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+            } else if (!restoring) {
+                view.evaluateJavascript(furiganaScript(readings), null)
             }
         },
         onRelease = { it.destroy() }
