@@ -7,11 +7,13 @@ import android.content.Intent
 import android.net.Uri
 import android.webkit.*
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,39 +24,54 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
-import org.json.JSONTokener
+import java.io.IOException
 import org.jsoup.nodes.Entities
 
 @Composable
 fun Reader(model: NewsModel, story: Story) {
     val context = LocalContext.current
     var body by remember(story.url) { mutableStateOf(model.body(story)) }
-    var original by rememberSaveable(story.url) { mutableStateOf(false) }
+    var setup by rememberSaveable(story.url) { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    val reading = body != null && !original
+    var loading by remember { mutableStateOf(body == null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(story.url, attempt, setup) {
+        if (setup || body != null) return@LaunchedEffect
+        loading = true
+        error = null
+        try {
+            body = model.download(story)
+            if (body == null && model.apiBase.isNotEmpty()) error = "This article is missing from the API."
+        } catch (_: IOException) {
+            error = "Couldn’t download this article. Check your connection."
+        } finally {
+            loading = false
+        }
+    }
+    BackHandler(enabled = setup) { setup = false }
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ model.selected = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            if (reading) {
+            IconButton({ if (setup) setup = false else model.selected = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            if (body != null) {
                 TextButton({ model.configure(fontSize = model.size - 2) }, enabled = model.size > 16) {
                     Text("A−")
                 }
                 TextButton({ model.configure(fontSize = model.size + 2) }, enabled = model.size < 32) {
                     Text("A+")
                 }
-            } else {
-                IconButton({ attempt++ }) { Icon(Icons.Default.Refresh, "Reload article") }
-                TextButton({ browse(context, story.url.toUri()) }) { Text("Browser") }
             }
             Spacer(Modifier.weight(1f))
-            if (body != null) TextButton({ original = !original }) {
-                Text(if (reading) "NHK" else "Reader")
+            if (setup) {
+                TextButton({ setup = false; attempt++ }) { Text("Continue to article") }
+            } else {
+                TextButton({ browse(context, story.url.toUri()) }) { Text("NHK ↗") }
             }
             Bookmark(model, story)
         }
         HorizontalDivider()
-        if (reading) {
+        if (body != null) {
             ArticleText(story, body!!, model.size, model.furigana, Modifier.weight(1f))
             HorizontalDivider()
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
@@ -62,11 +79,20 @@ fun Reader(model: NewsModel, story: Story) {
                 Text("Furigana  ·  ふりがな", Modifier.weight(1f))
                 Switch(model.furigana, { model.configure(readings = it) })
             }
+        } else if (setup) {
+            NhkSetup()
         } else {
-            key(attempt) {
-                SourcePage(story, onRetry = { attempt++ }) {
-                    model.rememberBody(story, it)
-                    body = it
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(story.entry.date.toString(), color = MaterialTheme.colorScheme.primary)
+                Text(story.title, style = MaterialTheme.typography.headlineSmall)
+                if (loading) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    Text(error ?: "NHK hasn’t provided the full text. Review NHK ONE in the app, then tap Continue to article.")
+                    if (model.apiBase.isEmpty()) {
+                        Button({ setup = true }) { Text("Open NHK ONE") }
+                    }
+                    TextButton({ attempt++ }) { Text("Try again") }
                 }
             }
         }
@@ -83,14 +109,14 @@ private fun browse(context: Context, uri: Uri) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun SourcePage(story: Story, onRetry: () -> Unit, onBody: (String) -> Unit) {
+private fun NhkSetup() {
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         if (failed) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Couldn’t open the NHK article.")
-                TextButton(onRetry) { Text("Try again") }
+                Text("Couldn’t open NHK ONE.")
+                TextButton({ loading = true; failed = false }) { Text("Try again") }
             }
             return@Box
         }
@@ -126,20 +152,9 @@ private fun SourcePage(story: Story, onRetry: () -> Unit, onBody: (String) -> Un
 
                         override fun onPageFinished(view: WebView, url: String) {
                             loading = false
-                            if (url.substringBefore('?').substringBefore('#') != story.url || failed) return
-                            view.evaluateJavascript("""
-                                (function() {
-                                  var body = document.querySelector('#js-article-body, .article-body');
-                                  return body ? body.outerHTML : null;
-                                })()
-                            """.trimIndent()) { value ->
-                                if (value == null || value == "null" || view.url != url) return@evaluateJavascript
-                                val html = JSONTokener(value).nextValue() as? String ?: return@evaluateJavascript
-                                readerBody(html)?.let(onBody)
-                            }
                         }
                     }
-                    loadUrl(story.url)
+                    loadUrl(HOME)
                 }
             },
             onRelease = { it.destroy() }

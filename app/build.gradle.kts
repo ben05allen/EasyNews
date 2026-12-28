@@ -7,12 +7,19 @@ android {
     namespace = "dev.easynews"
     compileSdk = 36
 
+    // Personal TLS resources stay outside the project and are opt-in for debug builds.
+    if (providers.gradleProperty("personalServer").orNull == "true") {
+        val tlsRes = file(System.getProperty("user.home") + "/.local/share/easynews/android-res")
+        require(tlsRes.resolve("raw/easynews_server.crt").isFile()) { "Run server/install.sh first" }
+        sourceSets.getByName("debug").res.srcDir(tlsRes)
+    }
+
     defaultConfig {
         applicationId = "dev.easynews"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 4
+        versionName = "0.4"
     }
 
     buildFeatures { compose = true }
@@ -34,6 +41,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jsoup:jsoup:1.19.1")
 
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

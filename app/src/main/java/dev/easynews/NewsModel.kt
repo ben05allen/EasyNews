@@ -1,12 +1,14 @@
 package dev.easynews
 
 import android.app.Application
+import android.webkit.CookieManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,7 +31,10 @@ fun decode(data: String): List<Story> = runCatching {
 
 class NewsModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("reader", 0)
-    private val source = NewsSource()
+    private val source = NewsSource { url -> CookieManager.getInstance().getCookie(url) }
+    private var refreshJob: Job? = null
+    var apiBase by mutableStateOf(prefs.getString("apiBase", null).orEmpty())
+        private set
     var latest by mutableStateOf(decode(prefs.getString("latest", null).orEmpty()))
         private set
     var saved by mutableStateOf(decode(prefs.getString("saved", null).orEmpty()))
@@ -48,29 +53,65 @@ class NewsModel(app: Application) : AndroidViewModel(app) {
 
     init { refresh() }
 
+    fun changeSource(base: String) {
+        require(base.isEmpty() || newsEndpoint(base) != null)
+        if (base == apiBase) return
+        refreshJob?.cancel()
+        refreshing = false
+        apiBase = base
+        latest = emptyList()
+        prefs.edit {
+            if (base.isEmpty()) remove("apiBase") else putString("apiBase", base)
+            remove("latest")
+        }
+        refresh()
+    }
+
+    private suspend fun directFeed(): List<Story> {
+        val top = source.topNews()
+        if (top.isNotEmpty()) return top
+        val entries = source.latest()
+        val firstLoad = latest.isEmpty()
+        val stories = source.headlines(entries, latest) { batch ->
+            if (firstLoad) latest = batch
+        }
+        if (stories.size < entries.size) message = "Some headlines couldn’t load."
+        return stories
+    }
+
     fun refresh() {
         if (refreshing) return
         refreshing = true
         message = null
-        viewModelScope.launch {
+        val base = apiBase
+        refreshJob = viewModelScope.launch {
             try {
-                val entries = source.latest()
-                val firstLoad = latest.isEmpty()
-                val stories = source.headlines(entries, latest) { batch ->
-                    if (firstLoad) latest = batch
+                val stories = if (base.isEmpty()) directFeed() else {
+                    val articles = source.articles(base)
+                    rememberArticles(articles)
+                    articles.map { it.story }
                 }
                 if (stories.isEmpty()) throw IOException("No stories")
                 latest = stories
                 prefs.edit { putString("latest", encode(latest)) }
                 trimCache()
-                if (stories.size < entries.size) message = "Some headlines couldn’t load."
             } catch (_: IOException) {
-                message = if (latest.isEmpty()) "Couldn’t load NHK news. Check your connection."
-                    else "Showing cached headlines. Couldn’t reach NHK."
+                message = when {
+                    base.isNotEmpty() -> "Couldn’t sync. Check the server address and connection."
+                    latest.isEmpty() -> "Couldn’t load NHK news. Check your connection."
+                    else -> "Showing cached headlines. Couldn’t reach NHK."
+                }
             } finally {
-                refreshing = false
+                if (base == apiBase) refreshing = false
             }
         }
+    }
+
+    suspend fun download(story: Story): String? {
+        val html = if (apiBase.isEmpty()) source.article(story.url)
+            else source.archivedArticle(apiBase, story.entry)
+        if (html != null) rememberArticles(listOf(Article(story, html)))
+        return html
     }
 
     fun bookmark(story: Story) {
@@ -84,10 +125,10 @@ class NewsModel(app: Application) : AndroidViewModel(app) {
 
     fun body(story: Story) = prefs.getString(story.url, null)
 
-    fun rememberBody(story: Story, body: String) {
-        opened = opened + story.url
+    private fun rememberArticles(articles: List<Article>) {
+        opened = opened + articles.map { it.story.url }
         prefs.edit {
-            putString(story.url, body)
+            articles.forEach { putString(it.story.url, it.body) }
             putStringSet("opened", opened)
         }
     }

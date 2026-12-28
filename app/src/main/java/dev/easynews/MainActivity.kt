@@ -14,6 +14,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -80,6 +84,12 @@ fun EasyNews(model: NewsModel = viewModel()) {
         return
     }
 
+    var settings by rememberSaveable { mutableStateOf(false) }
+    if (settings) SourceDialog(model.apiBase, { settings = false }) { base ->
+        settings = false
+        showSaved = false
+        model.changeSource(base)
+    }
     BackHandler(enabled = showSaved) { showSaved = false }
     val colors = MaterialTheme.colorScheme
     val stories = if (showSaved) model.saved else model.latest
@@ -105,6 +115,9 @@ fun EasyNews(model: NewsModel = viewModel()) {
                 }
             }
             Spacer(Modifier.weight(1f))
+            TextButton({ settings = true }) {
+                Text("Source")
+            }
             IconButton({ model.refresh() }, enabled = !model.refreshing) {
                 if (model.refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 else Icon(Icons.Default.Refresh, "Refresh headlines")
@@ -218,4 +231,37 @@ private fun Landscape(modifier: Modifier) {
             }
         }
     }
+}
+
+@Composable
+private fun SourceDialog(current: String, dismiss: () -> Unit, apply: (String) -> Unit) {
+    var address by rememberSaveable { mutableStateOf(current) }
+    val base = serverAddress(address)
+    val valid = base.isEmpty() || newsEndpoint(base) != null
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("News source") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Enter a Tailscale IPv4 address or an HTTPS server URL. Leave it blank to use NHK directly.")
+                OutlinedTextField(
+                    value = address, onValueChange = { address = it }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    label = { Text("Server address") },
+                    placeholder = { Text("https://news.example.com:8081") },
+                    isError = !valid,
+                    supportingText = {
+                        when {
+                            !valid -> Text("Enter a Tailscale IPv4 address or a valid HTTPS URL.")
+                            base != address.trim() -> Text("Will use $base")
+                            else -> Text("Saved on this device only.")
+                        }
+                    }
+                )
+                if (address.isNotEmpty()) TextButton({ address = "" }) { Text("Use NHK directly") }
+            }
+        },
+        confirmButton = { TextButton({ apply(base) }, enabled = valid) { Text("Save") } },
+        dismissButton = { TextButton(dismiss) { Text("Cancel") } }
+    )
 }
