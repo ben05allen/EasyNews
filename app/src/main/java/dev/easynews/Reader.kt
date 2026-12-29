@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -21,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
@@ -72,12 +74,14 @@ fun Reader(model: NewsModel, story: Story) {
         }
         HorizontalDivider()
         if (body != null) {
-            ArticleText(story, body!!, model.size, model.furigana, Modifier.weight(1f))
+            ArticleText(story, body!!, model.size, model.furigana, model.keepScreenOn, Modifier.weight(1f))
             HorizontalDivider()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("Furigana  ·  ふりがな", Modifier.weight(1f))
-                Switch(model.furigana, { model.configure(readings = it) })
+                ReaderSwitch("Furigana", model.furigana, Modifier.weight(1f)) { model.configure(readings = it) }
+                ReaderSwitch("Keep screen on", model.keepScreenOn, Modifier.weight(1.3f)) {
+                    model.configure(keepAwake = it)
+                }
             }
         } else if (setup) {
             NhkSetup()
@@ -96,6 +100,16 @@ fun Reader(model: NewsModel, story: Story) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReaderSwitch(label: String, checked: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) {
+    Row(modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange)
+        .heightIn(min = 48.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f).padding(end = 4.dp), style = MaterialTheme.typography.bodyMedium)
+        Switch(checked, onCheckedChange = null)
     }
 }
 
@@ -191,7 +205,9 @@ internal fun furiganaScript(readings: Boolean) =
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun ArticleText(story: Story, body: String, size: Int, readings: Boolean, modifier: Modifier) {
+private fun ArticleText(
+    story: Story, body: String, size: Int, readings: Boolean, keepScreenOn: Boolean, modifier: Modifier
+) {
     val dark = isSystemInDarkTheme()
     val surface = MaterialTheme.colorScheme.surface.toArgb()
     // Seed the initial visibility once. Later toggles keep the document and line breaks intact.
@@ -217,6 +233,7 @@ private fun ArticleText(story: Story, body: String, size: Int, readings: Boolean
             }
         },
         update = { view ->
+            view.keepScreenOn = keepScreenOn
             view.setBackgroundColor(surface)
             if (view.settings.textZoom != size * 5) view.settings.textZoom = size * 5
             if (view.tag != html) {

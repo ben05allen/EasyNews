@@ -17,6 +17,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Open **Latest** and tap a headline. Use **A−** and **A+** to change the text size, or **Furigana** to show or hide readings above the kanji. **NHK ↗** opens the original story in your browser.
 
+Turn on **Keep screen on** beside **Furigana** to read without the screen timing out. The switch starts off and remembers your choice across articles. Your usual timeout applies when you leave the reader.
+
 Tap the bookmark icon to keep an article in **Saved**. Before going offline, check for **Available offline**. A bookmark can save a headline before the full text has downloaded. The app keeps downloaded text while a story is in **Latest** or **Saved**.
 
 ## Choosing a source

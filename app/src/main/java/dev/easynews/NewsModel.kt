@@ -46,6 +46,8 @@ class NewsModel(app: Application) : AndroidViewModel(app) {
     var selected by mutableStateOf<Story?>(null)
     var furigana by mutableStateOf(prefs.getBoolean("furigana", true))
         private set
+    var keepScreenOn by mutableStateOf(prefs.getBoolean("keepScreenOn", false))
+        private set
     var size by mutableStateOf(prefs.getInt("size", 21))
         private set
     var opened by mutableStateOf(prefs.getStringSet("opened", emptySet()).orEmpty())
@@ -142,12 +144,14 @@ class NewsModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun configure(readings: Boolean = furigana, fontSize: Int = size) {
+    fun configure(readings: Boolean = furigana, fontSize: Int = size, keepAwake: Boolean = keepScreenOn) {
         furigana = readings
         size = fontSize.coerceIn(16, 32)
+        keepScreenOn = keepAwake
         prefs.edit {
             putBoolean("furigana", furigana)
             putInt("size", size)
+            putBoolean("keepScreenOn", keepScreenOn)
         }
     }
 }
