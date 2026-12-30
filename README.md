@@ -4,11 +4,11 @@ Easy News is an Android reader for [NHK やさしいことばニュース](https
 
 ## Install on Android
 
-[**Download Easy News v0.5 for Android**](https://github.com/ben05allen/EasyNews/releases/download/v0.5/EasyNews-v0.5.apk) · [Release notes](https://github.com/ben05allen/EasyNews/releases/tag/v0.5)
+[**Download Easy News v0.6 for Android**](https://github.com/ben05allen/EasyNews/releases/download/v0.6/EasyNews-v0.6.apk) · [Release notes](https://github.com/ben05allen/EasyNews/releases/tag/v0.6)
 
 You’ll need **Android 8.0 or later** and an internet connection for your first download. Installing an app from a file outside Google Play is called *sideloading*.
 
-1. On your phone, tap the download link above. If you’re on the GitHub release page, expand **Assets** and choose **EasyNews-v0.5.apk**. The ZIP and TAR files are for developers.
+1. On your phone, tap the download link above. If you’re on the GitHub release page, expand **Assets** and choose **EasyNews-v0.6.apk**. The ZIP and TAR files are for developers.
 2. Open the APK from the download notification or **Files → Downloads**. Only open a file you trust from this project.
 3. If Android asks for permission, tap **Settings** and switch on **Allow from this source** for the browser or file manager you just used. Go back and tap the APK again if needed.
 4. Check that the installer says **Easy News**, then tap **Install → Open**. Leave Google Play Protect on and let it scan the app if prompted.
@@ -20,11 +20,13 @@ If your phone blocks the installation, keep its security settings in place. Menu
 
 ## Reading articles
 
-**Latest** shows up to 12 recent stories. The app refreshes when it starts. Tap the refresh icon to check again. If the feed is unavailable, you can keep reading downloaded articles.
+Pull down at the top of **Latest** and release to refresh. Scroll down for older articles. Tap the active tab to return to the top.
+
+The app also refreshes when it starts. **Latest** keeps the stories your phone downloads from the last 90 days, grouped by publication date in Japan. Your history grows as you refresh. The first download contains only the stories still in the RSS feed. You can read downloaded articles offline.
 
 Tap a headline to read. Use **A−** and **A+** to change text size and **Furigana** to show or hide readings above kanji without losing your place.
 
-Tap the bookmark icon to keep an article in **Saved** after it leaves **Latest**. Both lists show **Available offline** when the full text is stored on the phone.
+Tap the bookmark icon to keep an article in **Saved** until you remove the bookmark, even after it leaves **Latest**. Both lists show **Available offline** when the full text is stored on the phone.
 
 ## Settings
 

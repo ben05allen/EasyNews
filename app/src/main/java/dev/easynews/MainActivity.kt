@@ -11,13 +11,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -28,8 +29,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -78,11 +81,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EasyNews(model: NewsModel, dark: Boolean) {
     var showSaved by rememberSaveable { mutableStateOf(false) }
     val recentList = rememberLazyListState()
     val savedList = rememberLazyListState()
+    val currentList = if (showSaved) savedList else recentList
     val reading = model.selected
     if (reading != null) {
         BackHandler { model.selected = null }
@@ -97,7 +102,6 @@ fun EasyNews(model: NewsModel, dark: Boolean) {
     }
     BackHandler(enabled = showSaved) { showSaved = false }
     val colors = MaterialTheme.colorScheme
-    val stories = if (showSaved) model.saved else model.latest
     Column {
         Box(Modifier.fillMaxWidth().background(colors.surfaceVariant)) {
             Landscape(Modifier.align(Alignment.BottomEnd).width(168.dp).height(94.dp))
@@ -111,7 +115,17 @@ fun EasyNews(model: NewsModel, dark: Boolean) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("Latest", "Saved").forEachIndexed { index, label ->
                 val active = showSaved == (index == 1)
-                Box(Modifier.selectable(active, role = Role.Tab, onClick = { showSaved = index == 1 })
+                Box(Modifier.selectable(active, role = Role.Tab, onClick = {
+                    if (active) currentList.requestScrollToItem(0) else showSaved = index == 1
+                })
+                    .semantics {
+                        if (index == 0 && active && !model.refreshing) {
+                            customActions = listOf(CustomAccessibilityAction("Refresh headlines") {
+                                model.refresh()
+                                true
+                            })
+                        }
+                    }
                     .heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
                     Text(label, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp),
                         color = if (active) colors.primary else colors.onSurfaceVariant)
@@ -123,10 +137,6 @@ fun EasyNews(model: NewsModel, dark: Boolean) {
             IconButton({ settings = true }) {
                 Icon(Icons.Default.Settings, "Settings")
             }
-            IconButton({ model.refresh() }, enabled = !model.refreshing) {
-                if (model.refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Default.Refresh, "Refresh headlines")
-            }
         }
         HorizontalDivider()
         if (!showSaved) model.message?.let {
@@ -136,50 +146,70 @@ fun EasyNews(model: NewsModel, dark: Boolean) {
                 TextButton({ model.refresh() }) { Text("Retry") }
             }
         }
+        if (showSaved) {
+            StoryList(model, currentList, showSaved = true)
+        } else {
+            PullToRefreshBox(
+                isRefreshing = model.refreshing,
+                onRefresh = model::refresh,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                StoryList(model, currentList, showSaved = false)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoryList(model: NewsModel, state: LazyListState, showSaved: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val stories = if (showSaved) model.saved else model.latest
+    val groups = remember(stories) { stories.groupBy { it.date } }
+    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
         if (stories.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(when {
-                        showSaved -> "No saved articles yet"
-                        model.refreshing -> "Loading headlines…"
-                        else -> "No headlines available"
-                    }, fontFamily = FontFamily.Serif, fontSize = 22.sp)
-                    if (showSaved) Text("Tap a bookmark to save an article here.",
-                        Modifier.padding(top = 8.dp), color = colors.onSurfaceVariant, fontSize = 14.sp)
+            item {
+                Box(Modifier.fillParentMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(when {
+                            showSaved -> "No saved articles yet"
+                            model.refreshing -> "Loading headlines…"
+                            else -> "No headlines available"
+                        }, fontFamily = FontFamily.Serif, fontSize = 22.sp)
+                        if (showSaved) Text("Tap a bookmark to save an article here.",
+                            Modifier.padding(top = 8.dp), color = colors.onSurfaceVariant, fontSize = 14.sp)
+                    }
                 }
             }
         }
-        LazyColumn(state = if (showSaved) savedList else recentList,
-            contentPadding = PaddingValues(bottom = 24.dp)) {
-            stories.groupBy { it.date }.forEach { (date, group) ->
-                item(key = date.toString()) {
-                    Text(date.format(dateLabel).uppercase(Locale.ENGLISH),
-                        Modifier.padding(start = 20.dp, top = 24.dp, bottom = 4.dp),
-                        fontWeight = FontWeight.Bold, fontSize = 12.sp,
-                        letterSpacing = 1.4.sp, color = colors.primary)
-                }
-                items(group, key = { it.url }) { story ->
-                    val lead = story == stories.first()
-                    Row(Modifier.fillMaxWidth().clickable { model.selected = story }
-                        .padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 8.dp)) {
-                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                            Text(story.title, style = LocalTextStyle.current.copy(localeList = LocaleList("ja")),
-                                fontSize = if (lead) 21.sp else 18.sp,
-                                lineHeight = if (lead) 32.sp else 28.sp,
-                                fontWeight = FontWeight.Bold)
-                            if (lead && story.excerpt.isNotBlank()) {
-                                Text(story.excerpt, Modifier.padding(top = 8.dp),
-                                    color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    style = LocalTextStyle.current.copy(localeList = LocaleList("ja")),
-                                    fontSize = 14.sp, lineHeight = 23.sp)
-                            }
-                            if (model.body(story) != null) Text("Available offline",
-                                Modifier.padding(top = 6.dp), fontSize = 12.sp, color = colors.onSurfaceVariant)
+        groups.forEach { (date, group) ->
+            // Anchor the top of the list even when a refresh adds a new day.
+            item(key = if (date == stories.first().date) "first-day" else date.toString()) {
+                Text(date.format(dateLabel).uppercase(Locale.ENGLISH),
+                    Modifier.padding(start = 20.dp, top = 24.dp, bottom = 4.dp),
+                    fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                    letterSpacing = 1.4.sp, color = colors.primary)
+            }
+            items(group, key = { it.url }) { story ->
+                val lead = story == stories.first()
+                Row(Modifier.fillMaxWidth().clickable { model.selected = story }
+                    .padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 8.dp)) {
+                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                        Text(story.title, style = LocalTextStyle.current.copy(localeList = LocaleList("ja")),
+                            fontSize = if (lead) 21.sp else 18.sp,
+                            lineHeight = if (lead) 32.sp else 28.sp,
+                            fontWeight = FontWeight.Bold)
+                        if (lead && story.excerpt.isNotBlank()) {
+                            Text(story.excerpt, Modifier.padding(top = 8.dp),
+                                color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                style = LocalTextStyle.current.copy(localeList = LocaleList("ja")),
+                                fontSize = 14.sp, lineHeight = 23.sp)
                         }
-                        Bookmark(model, story)
+                        if (model.body(story) != null) Text("Available offline",
+                            Modifier.padding(top = 6.dp), fontSize = 12.sp, color = colors.onSurfaceVariant)
                     }
-                    HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+                    Bookmark(model, story)
                 }
+                HorizontalDivider(Modifier.padding(horizontal = 20.dp))
             }
         }
     }

@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 
 private const val FEED = "https://nhkeasier.com/feed/"
 private const val MAX_BYTES = 4L * 1024 * 1024
-private val tokyo = ZoneId.of("Asia/Tokyo")
+internal val tokyo = ZoneId.of("Asia/Tokyo")
 private val original = Regex("""https://(?:www3\.nhk\.or\.jp|news\.web\.nhk)/news/easy/([A-Za-z0-9_-]+)/\1\.html""")
 private val allowed = Safelist.none().addTags("p", "br", "ruby", "rb", "rt", "rp")
 

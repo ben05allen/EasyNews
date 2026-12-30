@@ -27,6 +27,14 @@ fun decode(data: String): List<Story> = runCatching {
     }
 }.getOrDefault(emptyList())
 
+// Feed order includes the time of publication. Keep that order within each Tokyo date.
+internal fun mergeHistory(feed: List<Story>, previous: List<Story>, today: LocalDate): List<Story> {
+    val window = today.minusDays(89)..today
+    return (feed + previous).distinctBy { it.url }
+        .filter { it.date in window }
+        .sortedByDescending { it.date }
+}
+
 enum class ThemeMode(val label: String) {
     SYSTEM("System"), LIGHT("Light"), DARK("Dark");
 
@@ -66,6 +74,11 @@ class NewsModel(app: Application) : AndroidViewModel(app) {
     init {
         // Drop obsolete connection settings and the old duplicate list of cached URLs.
         prefs.edit { remove("apiBase"); remove("opened") }
+        val recent = mergeHistory(emptyList(), latest, LocalDate.now(tokyo))
+        if (recent != latest) {
+            latest = recent
+            updateCache()
+        }
         refresh()
     }
 
@@ -81,7 +94,7 @@ class NewsModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val articles = source.articles()
-                latest = articles.take(12).map { it.story }
+                latest = mergeHistory(articles.map { it.story }, latest, LocalDate.now(tokyo))
                 updateCache(articles)
             } catch (_: IOException) {
                 message = if (latest.isEmpty()) "Couldn’t load NHK Easier. Check your connection."
