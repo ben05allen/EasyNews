@@ -67,6 +67,12 @@ class FeedTest {
         }
     }
 
+    @Test fun distinguishesCertificateFailuresFromNetworkErrors() {
+        assertTrue(syncError(javax.net.ssl.SSLHandshakeException("failed")).contains("certificate"))
+        assertTrue(syncError(javax.net.ssl.SSLPeerUnverifiedException("failed")).contains("address"))
+        assertTrue(syncError(java.net.ConnectException()).contains("Tailscale"))
+    }
+
     @Test fun manualAddressDefaultsToDirectAndAcceptsPrivateServerInput() {
         assertEquals("", serverAddress("  "))
         assertEquals(api, serverAddress(" $api "))

@@ -13,7 +13,12 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.time.LocalDate
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 fun encode(stories: List<Story>) = JSONArray(stories.map {
     JSONObject().put("url", it.url).put("date", it.entry.date.toString())
@@ -28,6 +33,15 @@ fun decode(data: String): List<Story> = runCatching {
         Story(entry, item.getString("title"), item.getString("excerpt"))
     }.filter { isArticle(it.url) }
 }.getOrDefault(emptyList())
+
+internal fun syncError(error: IOException): String = when (error) {
+    is SSLPeerUnverifiedException -> "The server certificate doesn’t match the address. Check Settings → News source."
+    is SSLHandshakeException -> "HTTPS verification failed. Check the server certificate and your app’s TLS settings."
+    is UnknownHostException -> "Couldn’t find the server. Check the hostname in Settings → News source."
+    is SocketTimeoutException, is ConnectException ->
+        "Couldn’t reach the server. Check the address, port and Tailscale connection."
+    else -> "Couldn’t sync. Check the server address and feed."
+}
 
 enum class ThemeMode(val label: String) {
     SYSTEM("System"), LIGHT("Light"), DARK("Dark");
@@ -116,9 +130,9 @@ class NewsModel(app: Application) : AndroidViewModel(app) {
                 latest = stories
                 prefs.edit { putString("latest", encode(latest)) }
                 trimCache()
-            } catch (_: IOException) {
+            } catch (error: IOException) {
                 message = when {
-                    base.isNotEmpty() -> "Couldn’t sync. Check the server address and connection."
+                    base.isNotEmpty() -> syncError(error)
                     latest.isEmpty() -> "Couldn’t load NHK news. Check your connection."
                     else -> "Showing cached headlines. Couldn’t reach NHK."
                 }

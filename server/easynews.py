@@ -164,13 +164,17 @@ class Handler(BaseHTTPRequestHandler):
 
 class PrivateServer(ThreadingHTTPServer):
     def verify_request(self, request, address):
-        return address[0] in self.allowed
+        allowed = address[0] in self.allowed
+        if not allowed:
+            logging.warning("Rejected connection from %s", address[0])
+        return allowed
 
     def process_request_thread(self, request, client_address):
         request.settimeout(15)
         try:
             secure = self.tls.wrap_socket(request, server_side=True)
-        except OSError:
+        except OSError as error:
+            logging.warning("HTTPS handshake failed: %s", error)
             request.close()
             return
         super().process_request_thread(secure, client_address)
