@@ -14,12 +14,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,6 +37,7 @@ import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -51,7 +49,7 @@ val paper = lightColorScheme(
 )
 val night = darkColorScheme(
     surface = Color(0xFF13232C), onSurface = Color(0xFFF9F4E9),
-    primary = Color(0xFFFF997E), onSurfaceVariant = Color(0xFFB1C5CC),
+    primary = Color(0xFFFF997E), onPrimary = Color(0xFF13232C), onSurfaceVariant = Color(0xFFB1C5CC),
     outlineVariant = Color(0xFF364650), surfaceVariant = Color(0xFF273944)
 )
 val dateLabel: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)
@@ -61,10 +59,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) night else paper) {
+            val model: NewsModel = viewModel()
+            val dark = model.theme.isDark(isSystemInDarkTheme())
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            MaterialTheme(colorScheme = if (dark) night else paper) {
                 Surface(Modifier.fillMaxSize()) {
                     Box(Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-                        Box(Modifier.widthIn(max = 700.dp).fillMaxSize()) { EasyNews() }
+                        Box(Modifier.widthIn(max = 700.dp).fillMaxSize()) { EasyNews(model, dark) }
                     }
                 }
             }
@@ -73,22 +79,24 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun EasyNews(model: NewsModel = viewModel()) {
+fun EasyNews(model: NewsModel, dark: Boolean) {
     var showSaved by rememberSaveable { mutableStateOf(false) }
     val recentList = rememberLazyListState()
     val savedList = rememberLazyListState()
     val reading = model.selected
     if (reading != null) {
         BackHandler { model.selected = null }
-        Reader(model, reading)
+        Reader(model, reading, dark)
         return
     }
 
     var settings by rememberSaveable { mutableStateOf(false) }
-    if (settings) SourceDialog(model.apiBase, { settings = false }) { base ->
-        settings = false
-        showSaved = false
-        model.changeSource(base)
+    if (settings) {
+        SettingsScreen(model, onBack = { settings = false }, onSourceChange = { base ->
+            showSaved = false
+            model.changeSource(base)
+        })
+        return
     }
     BackHandler(enabled = showSaved) { showSaved = false }
     val colors = MaterialTheme.colorScheme
@@ -115,8 +123,8 @@ fun EasyNews(model: NewsModel = viewModel()) {
                 }
             }
             Spacer(Modifier.weight(1f))
-            TextButton({ settings = true }) {
-                Text("Source")
+            IconButton({ settings = true }) {
+                Icon(Icons.Default.Settings, "Settings")
             }
             IconButton({ model.refresh() }, enabled = !model.refreshing) {
                 if (model.refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -231,37 +239,4 @@ private fun Landscape(modifier: Modifier) {
             }
         }
     }
-}
-
-@Composable
-private fun SourceDialog(current: String, dismiss: () -> Unit, apply: (String) -> Unit) {
-    var address by rememberSaveable { mutableStateOf(current) }
-    val base = serverAddress(address)
-    val valid = base.isEmpty() || newsEndpoint(base) != null
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text("News source") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Enter a Tailscale IPv4 address or an HTTPS server URL. Leave it blank to use NHK directly.")
-                OutlinedTextField(
-                    value = address, onValueChange = { address = it }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    label = { Text("Server address") },
-                    placeholder = { Text("https://news.example.com:8081") },
-                    isError = !valid,
-                    supportingText = {
-                        when {
-                            !valid -> Text("Enter a Tailscale IPv4 address or a valid HTTPS URL.")
-                            base != address.trim() -> Text("Will use $base")
-                            else -> Text("Saved on this device only.")
-                        }
-                    }
-                )
-                if (address.isNotEmpty()) TextButton({ address = "" }) { Text("Use NHK directly") }
-            }
-        },
-        confirmButton = { TextButton({ apply(base) }, enabled = valid) { Text("Save") } },
-        dismissButton = { TextButton(dismiss) { Text("Cancel") } }
-    )
 }

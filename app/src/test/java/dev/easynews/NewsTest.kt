@@ -10,6 +10,16 @@ class NewsTest {
     private val entry = Entry(HOME + "20260401de123/20260401de123.html", LocalDate.of(2026, 4, 1))
     private val story = Story(entry, "山で <春> & 花", "雪がとけました。")
 
+    @Test fun articleThemeFollowsSystemUnlessOverridden() {
+        for (systemDark in listOf(false, true)) {
+            assertEquals(systemDark, ThemeMode.SYSTEM.isDark(systemDark))
+            val light = articleDocument(story, "<p>雪</p>", true, ThemeMode.LIGHT.isDark(systemDark))
+            val dark = articleDocument(story, "<p>雪</p>", true, ThemeMode.DARK.isDark(systemDark))
+            assertTrue(light.contains("color: #172e3c"))
+            assertTrue(dark.contains("color: #f9f4e9"))
+        }
+    }
+
     @Test fun parsesBothIdFormatsAndRejectsUnrelatedUrls() {
         val old = HOME + "ne20260331123/ne20260331123.html"
         fun row(url: String, date: String) = "<url><loc>$url</loc><lastmod>$date</lastmod></url>"

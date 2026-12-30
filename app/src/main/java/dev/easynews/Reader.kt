@@ -8,9 +8,7 @@ import android.net.Uri
 import android.webkit.*
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -22,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
@@ -30,7 +27,7 @@ import java.io.IOException
 import org.jsoup.nodes.Entities
 
 @Composable
-fun Reader(model: NewsModel, story: Story) {
+fun Reader(model: NewsModel, story: Story, dark: Boolean) {
     val context = LocalContext.current
     var body by remember(story.url) { mutableStateOf(model.body(story)) }
     var setup by rememberSaveable(story.url) { mutableStateOf(false) }
@@ -56,14 +53,7 @@ fun Reader(model: NewsModel, story: Story) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton({ if (setup) setup = false else model.selected = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            if (body != null) {
-                TextButton({ model.configure(fontSize = model.size - 2) }, enabled = model.size > 16) {
-                    Text("A−")
-                }
-                TextButton({ model.configure(fontSize = model.size + 2) }, enabled = model.size < 32) {
-                    Text("A+")
-                }
-            }
+            if (body != null) TextSizeButtons(model)
             Spacer(Modifier.weight(1f))
             if (setup) {
                 TextButton({ setup = false; attempt++ }) { Text("Continue to article") }
@@ -74,15 +64,9 @@ fun Reader(model: NewsModel, story: Story) {
         }
         HorizontalDivider()
         if (body != null) {
-            ArticleText(story, body!!, model.size, model.furigana, model.keepScreenOn, Modifier.weight(1f))
+            ArticleText(story, body!!, model.size, model.furigana, model.keepScreenOn, dark, Modifier.weight(1f))
             HorizontalDivider()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                ReaderSwitch("Furigana", model.furigana, Modifier.weight(1f)) { model.configure(readings = it) }
-                ReaderSwitch("Keep screen on", model.keepScreenOn, Modifier.weight(1.3f)) {
-                    model.configure(keepAwake = it)
-                }
-            }
+            FuriganaSwitch(model)
         } else if (setup) {
             NhkSetup()
         } else {
@@ -103,17 +87,7 @@ fun Reader(model: NewsModel, story: Story) {
     }
 }
 
-@Composable
-private fun ReaderSwitch(label: String, checked: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) {
-    Row(modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange)
-        .heightIn(min = 48.dp).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f).padding(end = 4.dp), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked, onCheckedChange = null)
-    }
-}
-
-private fun browse(context: Context, uri: Uri) {
+internal fun browse(context: Context, uri: Uri) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, uri))
     } catch (_: ActivityNotFoundException) {
@@ -206,9 +180,9 @@ internal fun furiganaScript(readings: Boolean) =
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun ArticleText(
-    story: Story, body: String, size: Int, readings: Boolean, keepScreenOn: Boolean, modifier: Modifier
+    story: Story, body: String, size: Int, readings: Boolean, keepScreenOn: Boolean,
+    dark: Boolean, modifier: Modifier
 ) {
-    val dark = isSystemInDarkTheme()
     val surface = MaterialTheme.colorScheme.surface.toArgb()
     // Seed the initial visibility once. Later toggles keep the document and line breaks intact.
     val html = remember(story, body, dark) { articleDocument(story, body, readings, dark) }

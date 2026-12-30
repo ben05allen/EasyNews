@@ -17,9 +17,15 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Open **Latest** and tap a headline. Use **A−** and **A+** to change the text size, or **Furigana** to show or hide readings above the kanji. **NHK ↗** opens the original story in your browser.
 
-Turn on **Keep screen on** beside **Furigana** to read without the screen timing out. The switch starts off and remembers your choice across articles. Your usual timeout applies when you leave the reader.
-
 Tap the bookmark icon to keep an article in **Saved**. Before going offline, check for **Available offline**. A bookmark can save a headline before the full text has downloaded. The app keeps downloaded text while a story is in **Latest** or **Saved**.
+
+## Settings
+
+Tap the gear next to Refresh on **Latest** or **Saved**. Changes to text size and furigana carry over between **Settings** and the article reader.
+
+Turn on **Keep screen on** in **Settings** to read without the screen timing out. It starts off and applies only while an article is open.
+
+Choose **System**, **Light** or **Dark** under **Theme**. By default the app follows your phone’s theme.
 
 ## Choosing a source
 
@@ -30,7 +36,7 @@ For automatic downloads of up to 12 recent articles, choose a server.
 - **Personal server** — Follow the [Tailscale setup guide](server/README.md) to run the included Python service. It reads the [NHK Easier RSS feed](https://nhkeasier.com/feed/) and preserves furigana.
 - **Existing API** — If you already run [nhk-easy-api](https://github.com/nhk-news-web-easy/nhk-easy-api), enter its HTTPS base URL or full `/news` URL.
 
-Tap **Source**, enter the server address and tap **Save**. The app remembers your choice on the phone. To switch back, select **Source → Use NHK directly → Save**.
+Tap **Settings → News source**, enter the server address and tap **Save**. The app remembers your choice on the phone. To switch back, select **Settings → News source → Use NHK directly → Save**.
 
 ## Development
 

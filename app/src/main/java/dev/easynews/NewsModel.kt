@@ -29,6 +29,16 @@ fun decode(data: String): List<Story> = runCatching {
     }.filter { isArticle(it.url) }
 }.getOrDefault(emptyList())
 
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"), LIGHT("Light"), DARK("Dark");
+
+    fun isDark(systemDark: Boolean) = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+}
+
 class NewsModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("reader", 0)
     private val source = NewsSource { url -> CookieManager.getInstance().getCookie(url) }
@@ -50,10 +60,19 @@ class NewsModel(app: Application) : AndroidViewModel(app) {
         private set
     var size by mutableStateOf(prefs.getInt("size", 21))
         private set
+    var theme by mutableStateOf(
+        ThemeMode.entries.find { it.name == prefs.getString("theme", null) } ?: ThemeMode.SYSTEM
+    )
+        private set
     var opened by mutableStateOf(prefs.getStringSet("opened", emptySet()).orEmpty())
         private set
 
     init { refresh() }
+
+    fun changeTheme(mode: ThemeMode) {
+        theme = mode
+        prefs.edit { putString("theme", mode.name) }
+    }
 
     fun changeSource(base: String) {
         require(base.isEmpty() || newsEndpoint(base) != null)

@@ -43,7 +43,7 @@ The personal APK contains the server IP in its certificate and trust settings. K
 
 ## 3. Connect the phone
 
-Install the debug APK. With Tailscale connected, tap **Source**, enter the **server’s** Tailscale IPv4 address and tap **Save**. The app adds HTTPS and port 8081 to a bare Tailscale IPv4 address. You can also enter a full HTTPS URL.
+Install the debug APK. With Tailscale connected, tap **Settings → News source**, enter the **server’s** Tailscale IPv4 address and tap **Save**. The app adds HTTPS and port 8081 to a bare Tailscale IPv4 address. You can also enter a full HTTPS URL.
 
 The app requests the last 14 days using `GET /news` with UTC `startDate` and `endDate` parameters. It caches up to 12 recent articles on the phone. The app keeps NHK session cookies separate from API requests.
 
@@ -90,4 +90,4 @@ EASY_NEWS_LIVE=1 ./gradlew testDebugUnitTest --rerun-tasks
 EASY_NEWS_PRIVATE=1 ./gradlew testDebugUnitTest --rerun-tasks
 ```
 
-For local testing of a separate API on your development computer, connect the phone with USB debugging enabled, run `adb reverse tcp:8080 tcp:8080` and enter `http://127.0.0.1:8080` in **Source**. The app permits plain HTTP only on loopback addresses.
+For local testing of a separate API on your development computer, connect the phone with USB debugging enabled, run `adb reverse tcp:8080 tcp:8080` and enter `http://127.0.0.1:8080` in **Settings → News source**. The app permits plain HTTP only on loopback addresses.
