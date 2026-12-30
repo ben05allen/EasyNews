@@ -92,10 +92,7 @@ fun EasyNews(model: NewsModel, dark: Boolean) {
 
     var settings by rememberSaveable { mutableStateOf(false) }
     if (settings) {
-        SettingsScreen(model, onBack = { settings = false }, onSourceChange = { base ->
-            showSaved = false
-            model.changeSource(base)
-        })
+        SettingsScreen(model) { settings = false }
         return
     }
     BackHandler(enabled = showSaved) { showSaved = false }
@@ -154,7 +151,7 @@ fun EasyNews(model: NewsModel, dark: Boolean) {
         }
         LazyColumn(state = if (showSaved) savedList else recentList,
             contentPadding = PaddingValues(bottom = 24.dp)) {
-            stories.groupBy { it.entry.date }.forEach { (date, group) ->
+            stories.groupBy { it.date }.forEach { (date, group) ->
                 item(key = date.toString()) {
                     Text(date.format(dateLabel).uppercase(Locale.ENGLISH),
                         Modifier.padding(start = 20.dp, top = 24.dp, bottom = 4.dp),
@@ -176,7 +173,7 @@ fun EasyNews(model: NewsModel, dark: Boolean) {
                                     style = LocalTextStyle.current.copy(localeList = LocaleList("ja")),
                                     fontSize = 14.sp, lineHeight = 23.sp)
                             }
-                            if (story.url in model.opened) Text("Available offline",
+                            if (model.body(story) != null) Text("Available offline",
                                 Modifier.padding(top = 6.dp), fontSize = 12.sp, color = colors.onSurfaceVariant)
                         }
                         Bookmark(model, story)

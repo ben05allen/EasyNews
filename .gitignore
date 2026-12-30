@@ -5,7 +5,8 @@
 local.properties
 build/
 *.apk
-__pycache__/
+
+# Keep private resources from older installations out of Git.
 app/src/debug/res/raw/easynews_server.crt
 app/src/debug/res/xml/network_security_config.xml
 app/src/debug/res/values/news_server.xml

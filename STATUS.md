@@ -1,20 +1,12 @@
 # Easy News status
 
-**Version 0.4 · 30 December 2026**
+**Version 0.5 · 30 December 2026**
 
-The settings gear is available on both **Latest** and **Saved**.
-
-## Working today
-
-- Browse recent headlines, adjust text size, keep the screen on while reading and toggle furigana without losing your place.
-- Choose a system, light or dark theme for the app and article text.
-- Bookmark stories and read downloaded articles offline.
-- Choose direct NHK access or a compatible server. The [private Tailscale service](server/README.md) has served articles to an Android phone over HTTPS.
+The phone reads the NHK Easier RSS feed directly. A refresh downloads the feed once and keeps the 12 newest articles plus bookmarks. Each story uses its original NHK URL as a stable identifier so older bookmarks still match. The reader displays local text and furigana with network loading disabled.
 
 ## Verification notes
 
-The automated checks cover headline parsing, article extraction and the API client. The direct NHK ONE confirmation flow still needs an end-to-end check on a phone.
-
-When changing the reader, open a long article and toggle furigana midway through and near the end. Check that the same line stays in view. For offline changes, bookmark a downloaded article, disconnect and reopen it from **Saved**.
-
-To check **Keep screen on**, enable it in **Settings**, open an article and wait past the phone’s screen timeout. The screen should stay on. Return to **Latest** and check that the screen sleeps normally. Reopen **Settings** and check that the switch is still on.
+- Update an existing installation and check that saved articles, text size, theme and furigana preferences carry over.
+- Refresh **Latest**, bookmark a story, disconnect and reopen the app. Check that the saved story opens offline and a failed refresh leaves the list intact.
+- Open a long article and toggle furigana midway through and near the end. Check that the same line stays in view.
+- Enable **Keep screen on** in **Settings**, open an article and wait past the phone’s screen timeout. Return to **Latest** and check that the screen sleeps normally.

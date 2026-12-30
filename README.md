@@ -1,6 +1,6 @@
 # Easy News
 
-Easy News is an Android reader for [NHK やさしいことばニュース](https://news.web.nhk/news/easy/). Read Japanese news with adjustable text size, toggle furigana without losing your place, and bookmark articles for offline reading.
+Easy News is an Android reader for [NHK やさしいことばニュース](https://news.web.nhk/news/easy/). It downloads articles directly from the [NHK Easier RSS feed](https://nhkeasier.com/feed/) and saves them on the phone. Open the app to start reading. No account or connection setup is required.
 
 ## Getting started
 
@@ -15,37 +15,35 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Reading articles
 
-Open **Latest** and tap a headline. Use **A−** and **A+** to change the text size, or **Furigana** to show or hide readings above the kanji. **NHK ↗** opens the original story in your browser.
+**Latest** shows up to 12 recent stories. The app refreshes when it starts. Tap the refresh icon to check again. If the feed is unavailable, you can keep reading downloaded articles.
 
-Tap the bookmark icon to keep an article in **Saved**. Before going offline, check for **Available offline**. A bookmark can save a headline before the full text has downloaded. The app keeps downloaded text while a story is in **Latest** or **Saved**.
+Tap a headline to read. Use **A−** and **A+** to change text size and **Furigana** to show or hide readings above kanji without losing your place.
+
+Tap the bookmark icon to keep an article in **Saved** after it leaves **Latest**. Both lists show **Available offline** when the full text is stored on the phone.
 
 ## Settings
 
-Tap the gear next to Refresh on **Latest** or **Saved**. Changes to text size and furigana carry over between **Settings** and the article reader.
+Tap the gear on **Latest** or **Saved**. Changes to text size and furigana carry over between **Settings** and the article reader.
 
-Turn on **Keep screen on** in **Settings** to read without the screen timing out. It starts off and applies only while an article is open.
+Turn on **Keep screen on** to read without the screen timing out. It starts off and applies only while an article is open.
 
 Choose **System**, **Light** or **Dark** under **Theme**. By default the app follows your phone’s theme.
 
-## Choosing a source
+## Updating from version 0.4
 
-The app starts with direct access to NHK. If NHK requests confirmation, tap **Open NHK ONE**, review the terms, then tap **Continue to article**. The app has its own session, separate from your phone’s browser.
+Install the update over the existing app with the same signing key to retain bookmarks, downloaded text and reading preferences. If you copied private connection files into `app/src/debug/res`, remove the old `raw/easynews_server.crt`, `xml/network_security_config.xml` and `values/news_server.xml` files before building.
 
-For automatic downloads of up to 12 recent articles, choose a server.
-
-- **Personal server** — Follow the [Tailscale setup guide](server/README.md) to run the included Python service. It reads the [NHK Easier RSS feed](https://nhkeasier.com/feed/) and preserves furigana.
-- **Existing API** — If you already run [nhk-easy-api](https://github.com/nhk-news-web-easy/nhk-easy-api), enter its HTTPS base URL or full `/news` URL.
-
-Tap **Settings → News source**, enter the server address and tap **Save**. The app remembers your choice on the phone. To switch back, select **Settings → News source → Use NHK directly → Save**.
+If an older bookmark contains only a headline, the app fills in the text when it finds the story in the feed. Headlines that have already left the feed remain in **Saved**.
 
 ## Development
 
-See [STATUS.md](STATUS.md) for the current scope and verification notes. Run the Android checks and Python server tests from the project root.
+Run the local tests and Android lint from the project root.
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug
-python3 -m unittest discover -s server
 ```
+
+To include the live RSS download test, run `EASY_NEWS_LIVE=1 ./gradlew testDebugUnitTest --rerun`. See [STATUS.md](STATUS.md) for manual checks.
 
 ## License
 

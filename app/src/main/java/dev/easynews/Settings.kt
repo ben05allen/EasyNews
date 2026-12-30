@@ -1,19 +1,20 @@
 package dev.easynews
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -22,26 +23,17 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 
 private const val REPOSITORY = "https://github.com/ben05allen/EasyNews"
 
 @Composable
-fun SettingsScreen(model: NewsModel, onBack: () -> Unit, onSourceChange: (String) -> Unit) {
+fun SettingsScreen(model: NewsModel, onBack: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
-    var editingSource by rememberSaveable { mutableStateOf(false) }
     BackHandler(onBack = onBack)
-    if (editingSource) {
-        SourceDialog(model.apiBase, { editingSource = false }) { base ->
-            editingSource = false
-            if (base != model.apiBase) onSourceChange(base)
-        }
-    }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(colors.surfaceVariant).padding(4.dp),
@@ -74,18 +66,6 @@ fun SettingsScreen(model: NewsModel, onBack: () -> Unit, onSourceChange: (String
                         icon = {}
                     ) { Text(mode.label) }
                 }
-            }
-
-            SectionTitle("News")
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { editingSource = true }
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("News source")
-                    Text(model.apiBase.ifBlank { "NHK directly" }, color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium)
-                }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
             }
 
             SectionTitle("About")
@@ -134,38 +114,10 @@ private fun PreferenceSwitch(label: String, checked: Boolean, detail: String? = 
     }
 }
 
-@Composable
-private fun SourceDialog(current: String, dismiss: () -> Unit, apply: (String) -> Unit) {
-    var address by rememberSaveable { mutableStateOf(current) }
-    val base = serverAddress(address)
-    val valid = base.isEmpty() || newsEndpoint(base) != null
-    AlertDialog(
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier.padding(horizontal = 20.dp),
-        onDismissRequest = dismiss,
-        title = { Text("News source") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Enter a Tailscale IPv4 address or an HTTPS server URL. Leave it blank to use NHK directly.")
-                OutlinedTextField(
-                    modifier = Modifier.fillMaxWidth(),
-                    value = address, onValueChange = { address = it }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    label = { Text("Server address") },
-                    placeholder = { Text("https://news.example.com:8081") },
-                    isError = !valid,
-                    supportingText = {
-                        when {
-                            !valid -> Text("Enter a Tailscale IPv4 address or a valid HTTPS URL.")
-                            base != address.trim() -> Text("Will use $base")
-                            else -> Text("Saved on this device only.")
-                        }
-                    }
-                )
-                if (address.isNotEmpty()) TextButton({ address = "" }) { Text("Use NHK directly") }
-            }
-        },
-        confirmButton = { TextButton({ apply(base) }, enabled = valid) { Text("Save") } },
-        dismissButton = { TextButton(dismiss) { Text("Cancel") } }
-    )
+private fun browse(context: Context, uri: Uri) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "No browser installed", Toast.LENGTH_SHORT).show()
+    }
 }

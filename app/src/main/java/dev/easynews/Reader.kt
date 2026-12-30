@@ -1,13 +1,8 @@
 package dev.easynews
 
 import android.annotation.SuppressLint
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.webkit.*
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -19,135 +14,41 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.net.toUri
-import java.io.IOException
 import org.jsoup.nodes.Entities
 
 @Composable
 fun Reader(model: NewsModel, story: Story, dark: Boolean) {
-    val context = LocalContext.current
-    var body by remember(story.url) { mutableStateOf(model.body(story)) }
-    var setup by rememberSaveable(story.url) { mutableStateOf(false) }
-    var attempt by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(body == null) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(story.url, attempt, setup) {
-        if (setup || body != null) return@LaunchedEffect
-        loading = true
-        error = null
-        try {
-            body = model.download(story)
-            if (body == null && model.apiBase.isNotEmpty()) error = "This article is missing from the API."
-        } catch (_: IOException) {
-            error = "Couldn’t download this article. Check your connection."
-        } finally {
-            loading = false
-        }
-    }
-    BackHandler(enabled = setup) { setup = false }
+    val body = model.body(story)
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ if (setup) setup = false else model.selected = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton({ model.selected = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             if (body != null) TextSizeButtons(model)
             Spacer(Modifier.weight(1f))
-            if (setup) {
-                TextButton({ setup = false; attempt++ }) { Text("Continue to article") }
-            } else {
-                TextButton({ browse(context, story.url.toUri()) }) { Text("NHK ↗") }
-            }
             Bookmark(model, story)
         }
         HorizontalDivider()
         if (body != null) {
-            ArticleText(story, body!!, model.size, model.furigana, model.keepScreenOn, dark, Modifier.weight(1f))
+            ArticleText(story, body, model.size, model.furigana, model.keepScreenOn, dark, Modifier.weight(1f))
             HorizontalDivider()
             FuriganaSwitch(model)
-        } else if (setup) {
-            NhkSetup()
         } else {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(story.entry.date.toString(), color = MaterialTheme.colorScheme.primary)
+            // Older versions could bookmark just a headline.
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(story.date.toString(), color = MaterialTheme.colorScheme.primary)
                 Text(story.title, style = MaterialTheme.typography.headlineSmall)
-                if (loading) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                } else {
-                    Text(error ?: "NHK hasn’t provided the full text. Review NHK ONE in the app, then tap Continue to article.")
-                    if (model.apiBase.isEmpty()) {
-                        Button({ setup = true }) { Text("Open NHK ONE") }
-                    }
-                    TextButton({ attempt++ }) { Text("Try again") }
+                if (story.excerpt.isNotBlank()) Text(story.excerpt)
+                if (model.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else {
+                    Text(if (model.message != null) "Couldn’t refresh the feed. Only the headline is saved."
+                        else "The full article isn’t in the current feed.")
+                    TextButton({ model.refresh() }) { Text("Refresh feed") }
                 }
             }
         }
-    }
-}
-
-internal fun browse(context: Context, uri: Uri) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No browser installed", Toast.LENGTH_SHORT).show()
-    }
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun NhkSetup() {
-    var loading by remember { mutableStateOf(true) }
-    var failed by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize()) {
-        if (failed) {
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Couldn’t open NHK ONE.")
-                TextButton({ loading = true; failed = false }) { Text("Try again") }
-            }
-            return@Box
-        }
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                WebView(context).apply {
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    settings.domStorageEnabled = true
-                    // NHK ONE runs its own confirmation flow. No native JavaScript bridge.
-                    settings.javaScriptEnabled = true
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                            if (!request.isForMainFrame) return false
-                            val uri = request.url
-                            if (uri.scheme != "https") return true
-                            val host = uri.host.orEmpty()
-                            if (host == "web.nhk" || host.endsWith(".web.nhk") || host.endsWith(".nhk.or.jp")) {
-                                return false
-                            }
-                            browse(context, uri)
-                            return true
-                        }
-
-                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                            if (request.isForMainFrame) failed = true
-                        }
-
-                        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                            if (request.isForMainFrame && response.statusCode >= 500) failed = true
-                        }
-
-                        override fun onPageFinished(view: WebView, url: String) {
-                            loading = false
-                        }
-                    }
-                    loadUrl(HOME)
-                }
-            },
-            onRelease = { it.destroy() }
-        )
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
 
@@ -167,7 +68,7 @@ fun articleDocument(story: Story, body: String, readings: Boolean, dark: Boolean
             .hide-readings rt { visibility: hidden }
             rp { display:none }
         </style></head><body>
-        <header>NHK やさしいことばニュース · ${story.entry.date}</header>
+        <header>NHK やさしいことばニュース · ${story.date}</header>
         <h1>${Entities.escape(story.title)}</h1>
         $body
         </body></html>

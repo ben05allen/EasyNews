@@ -3,130 +3,104 @@ package dev.easynews
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.IOException
-import java.time.Instant
 import java.time.LocalDate
 
 class FeedTest {
-    private val now = Instant.parse("2026-04-02T12:34:00.123Z")
-    private val api = "https://reader.example/easy"
     private val id = "20260401de123"
-    private val url = "$HOME$id/$id.html"
-    private val row = """
-        {"newsId":"$id","title":"春の山","outline":"山の話です。",
-         "publishedAtUtc":"2026-03-31T16:00:00Z",
-         "body":"<p onclick='bad()'><ruby>春<rt>はる</rt></ruby>です。</p><p>花が咲きました。</p>"}
-    """.trimIndent()
+    private val key = "https://news.web.nhk/news/easy/$id/$id.html"
+    private val original = key.replace("news.web.nhk", "www3.nhk.or.jp")
+    private val description = """
+        &lt;img src="https://example.org/photo.jpg"&gt;
+        &lt;p&gt;&lt;ruby&gt;春&lt;rt&gt;はる&lt;/rt&gt;&lt;/ruby&gt;です。&lt;/p&gt;
+        &lt;p&gt;花が咲きました。&lt;/p&gt;
+        &lt;audio src="https://example.org/audio.mp3"&gt;&lt;/audio&gt;
+        &lt;ul&gt;&lt;li&gt;&lt;a href="$original"&gt;Original&lt;/a&gt;&lt;/li&gt;&lt;/ul&gt;
+    """
+    private fun item(
+        title: String = "春の山",
+        date: String = "Tue, 31 Mar 2026 16:00:00 +0000",
+        html: String = description
+    ) = """<item><title>$title</title><pubDate>$date</pubDate><description>$html</description></item>"""
 
-    private fun stub(respond: (Request) -> String) = OkHttpClient.Builder()
-        .addInterceptor { chain ->
-            val request = chain.request()
-            Response.Builder().request(request).code(200).message("OK").protocol(Protocol.HTTP_1_1)
-                .body(respond(request).toResponseBody()).build()
-        }.build()
+    private fun feed(vararg items: String) = """<?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0"><channel><title>News</title>${items.joinToString("")}</channel></rss>"""
 
-    @Test fun requestsCompleteStoriesInOneCallWithoutSharingNhkCookies() = runBlocking {
-        var calls = 0
-        val client = stub { request ->
-            calls++
-            assertEquals("reader.example", request.url.host)
-            assertEquals("/easy/news", request.url.encodedPath)
-            assertEquals("2026-03-19T12:34:00.123Z", request.url.queryParameter("startDate"))
-            assertEquals(now.toString(), request.url.queryParameter("endDate"))
-            assertNull(request.header("Cookie"))
-            "[$row]"
-        }
-        val source = NewsSource(client) { error("The API must not access NHK cookies") }
-        val article = source.articles(api, now).single()
-        assertEquals(1, calls)
-        assertEquals(url, article.story.url)
-        assertEquals(LocalDate.of(2026, 4, 1), article.story.entry.date)
-        assertTrue(article.body.contains("<rt>はる</rt>"))
+    @Test fun readsEscapedHtmlAndUsesExistingBookmarkKeys() {
+        val article = parseFeed(feed(item())).single()
+        assertEquals(Story(key, LocalDate.of(2026, 4, 1), "春の山", "春です。"), article.story)
+        assertTrue(article.body.contains("<ruby>春<rt>はる</rt></ruby>"))
         assertTrue(article.body.contains("花が咲きました。"))
-        assertFalse(article.body.contains("onclick"))
+        listOf("Original", "audio", "img", "https:").forEach { assertFalse(article.body.contains(it)) }
     }
 
-    @Test fun downloadsFromLocalApiAndFindsSavedStoryByTokyoDate() = runBlocking {
-        MockWebServer().use { server ->
-            repeat(2) { server.enqueue(MockResponse().setBody("[$row]")) }
-            val address = server.url("/").toString()
-            val source = NewsSource()
-            val article = source.articles(address, now).single()
-            assertEquals(article.body, source.archivedArticle(address, article.story.entry))
-            assertEquals("/news", server.takeRequest().requestUrl!!.encodedPath)
-            val archive = server.takeRequest().requestUrl!!
-            assertEquals("2026-03-31T15:00:00Z", archive.queryParameter("startDate"))
-            assertEquals("2026-04-01T15:00:00Z", archive.queryParameter("endDate"))
+    @Test fun cleansCdataAndRetainsOnlyTextAndReadings() {
+        val html = """<![CDATA[<script>bad()</script><p onclick="bad()"><a href="javascript:bad()">雪</a><br>
+            <ruby>山<rp>(</rp><rt>やま</rt><rp>)</rp></ruby><button>Control</button></p>
+            <a href="$key">Original</a>]]>"""
+        val article = parseFeed(feed(item(html = html))).single()
+        assertEquals("雪 山", article.story.excerpt)
+        assertTrue(article.body.contains("<rt>やま</rt>"))
+        assertTrue(article.body.contains("<br>"))
+        listOf("bad", "Control", "href", "onclick", "script").forEach { assertFalse(article.body.contains(it)) }
+    }
+
+    @Test fun sortsByPublicationTimeAndDeduplicatesAcrossDomains() {
+        val newer = "Wed, 1 Apr 2026 20:10:00 +0900"
+        val middle = item("Middle", "Wed, 1 Apr 2026 14:05:00 +0900", description.replace(id, "ne01"))
+        val articles = parseFeed(feed(item(), middle, item("Newest", newer, description.replace(original, key))))
+        assertEquals(listOf("Newest", "Middle"), articles.map { it.story.title })
+    }
+
+    @Test fun skipsInvalidStoriesAndRejectsUnrelatedLinks() {
+        val articles = parseFeed(feed(
+            item(title = ""), item(date = "unknown"), item(html = "<![CDATA[<a href='$key'>Story</a>]]>"),
+            item(html = description.replace("www3.nhk.or.jp", "example.org")),
+            item(html = description.replace("$id.html", "other.html")), item("Valid")
+        ))
+        assertEquals("Valid", articles.single().story.title)
+    }
+
+    @Test fun failedOrTruncatedFeedCannotReplaceCachedStories() {
+        listOf("", "<html>Unavailable</html>", feed(), feed(item()).dropLast(12)).forEach {
+            assertThrows(IOException::class.java) { parseFeed(it) }
         }
     }
 
-    @Test fun distinguishesCertificateFailuresFromNetworkErrors() {
-        assertTrue(syncError(javax.net.ssl.SSLHandshakeException("failed")).contains("certificate"))
-        assertTrue(syncError(javax.net.ssl.SSLPeerUnverifiedException("failed")).contains("address"))
-        assertTrue(syncError(java.net.ConnectException()).contains("Tailscale"))
+    private fun source(responseText: String, code: Int = 200): NewsSource {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("https://nhkeasier.com/feed/", request.url.toString())
+            assertNull(request.header("Cookie"))
+            Response.Builder().request(request).code(code).message("Test").protocol(Protocol.HTTP_1_1)
+                .body(responseText.toResponseBody()).build()
+        }.build()
+        return NewsSource(client)
     }
 
-    @Test fun manualAddressDefaultsToDirectAndAcceptsPrivateServerInput() {
-        assertEquals("", serverAddress("  "))
-        assertEquals(api, serverAddress(" $api "))
-        for (second in listOf(64, 127)) {
-            val host = "100.$second.0.1"
-            assertEquals("https://$host:8081", serverAddress(" $host "))
-        }
-        for (invalid in listOf("100.63.0.1", "100.128.0.1", "100.64.0.256", "100.64.0.x")) {
-            assertNull(newsEndpoint(serverAddress(invalid)))
-        }
+    @Test fun downloadsFullFeedInOneRequest() = runBlocking {
+        val items = (1..15).map { item(html = description.replace(id, "article$it")) }
+        val articles = source(feed(*items.toTypedArray())).articles()
+        assertEquals(15, articles.size)
+        assertTrue(articles.all { it.body.contains("<rt>") })
     }
 
-    @Test fun normalizesAndValidatesApiAddress() {
-        assertEquals(newsEndpoint(api), newsEndpoint("$api/news/"))
-        assertEquals("https://reader.example/news", newsEndpoint("https://reader.example")?.toString())
-        listOf("http://reader.example", "https://user:pass@reader.example", "$api?param=1",
-            "$api#fragment", "invalid").forEach { assertNull(newsEndpoint(it)) }
+    @Test fun rejectsFailedAndOversizedResponses() {
+        assertThrows(IOException::class.java) { runBlocking { source(feed(item()), 503).articles() } }
+        val oversized = feed(item()) + " ".repeat(4 * 1024 * 1024)
+        assertThrows(IOException::class.java) { runBlocking { source(oversized).articles() } }
     }
 
-    @Test fun rejectsEmptyAndInvalidRowsAndEscapesPlainText() {
-        val plain = """{"newsId":"ne12","title":"山","publishedAtUtc":"2026-04-01T10:00:00Z","bodyWithoutHtml":"<b>山</b>"}"""
-        val badId = row.replace(id, "../invalid")
-        val outlineOnly = plain.replace("bodyWithoutHtml", "outline")
-        val articles = parseArticles("[null,{},$badId,$outlineOnly,$plain,$row,$row]")
-        assertEquals(2, articles.size)
-        assertEquals("<p>&lt;b&gt;山&lt;/b&gt;</p>", articles.first().body)
-    }
-
-    @Test(expected = IOException::class)
-    fun rejectsNonJsonResponse() {
-        parseArticles("<html>Service unavailable</html>")
-    }
-
-    @Test fun directRequestsUseSessionAndReturnOnlyArticleText() = runBlocking {
-        val client = stub { request ->
-            assertEquals("session=sample", request.header("Cookie"))
-            when (request.url.toString()) {
-                HOME + "top-list.json" -> """
-                    [{"news_id":"$id","title":"山の春","news_prearranged_time":"2026-04-01 10:00:00",
-                      "outline_with_ruby":"<ruby>山<rt>やま</rt></ruby>です。"}]
-                """
-                url -> "<html><body><nav>Menu</nav><div id='js-article-body'><p>山です。</p></div></body></html>"
-                else -> error("Unexpected request")
-            }
-        }
-        val source = NewsSource(client) { "session=sample" }
-        val item = source.topNews().single()
-        assertEquals("山です。", item.excerpt)
-        assertEquals("<p>山です。</p>", source.article(item.url))
-    }
-
-    @Test fun confirmationPageDoesNotBecomeAnArticle() = runBlocking {
-        val source = NewsSource(stub { "<html><p>NHK ONE</p></html>" })
-        assertTrue(source.topNews().isEmpty())
-        assertNull(source.article(url))
+    @Test fun liveFeedHasFullArticlesWithReadings() {
+        assumeTrue(System.getenv("EASY_NEWS_LIVE") == "1")
+        val articles = runBlocking { NewsSource().articles() }
+        assertTrue(articles.isNotEmpty())
+        assertTrue(articles.all { it.story.title.isNotBlank() && it.body.contains("<p>") })
+        assertTrue(articles.any { it.body.contains("<rt>") })
     }
 }
